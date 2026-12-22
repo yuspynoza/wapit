@@ -1,0 +1,22 @@
+{
+  "name": "wapit-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.169",
+    "@nuxt/ui": "^4.13.3",
+    "@vueuse/core": "^15.1.0",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.5",
+    "vue-tsc": "^3.4.4"
+  }
+}

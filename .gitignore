@@ -1,0 +1,10 @@
+/wapit
+/bin
+/data
+node_modules
+/web/dist/*
+!/web/dist/.gitkeep
+/web/auto-imports.d.ts
+/web/components.d.ts
+*.log
+.env
