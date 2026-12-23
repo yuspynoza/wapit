@@ -31,12 +31,14 @@ type Message struct {
 	Seq      int64  `json:"seq"`
 	ID       string `json:"id"`
 	DeviceID string `json:"device_id"`
-	// Chat is the other side's JID.
-	Chat      string `json:"chat"`
-	Direction string `json:"direction"`
-	Type      string `json:"type"`
-	Body      string `json:"body"`
-	Media     *Media `json:"media"`
+	// Chat is the other side's JID (a user JID for 1-on-1 chats, or a @g.us JID for groups).
+	Chat       string `json:"chat"`
+	Sender     string `json:"sender"`
+	SenderName string `json:"sender_name"`
+	Direction  string `json:"direction"`
+	Type       string `json:"type"`
+	Body       string `json:"body"`
+	Media      *Media `json:"media"`
 	// ReplyTo is the id of the quoted message, if any.
 	ReplyTo string `json:"reply_to"`
 	Status  string `json:"status"`
@@ -58,12 +60,16 @@ type Media struct {
 type Chat struct {
 	DeviceID string  `json:"device_id"`
 	Chat     string  `json:"chat"`
+	Name     string  `json:"name,omitempty"`
 	Count    int     `json:"count"`
 	Unseen   int     `json:"unseen"`
 	Last     Message `json:"last"`
 }
 
-const messageColumns = "seq, id, device_id, chat, direction, type, body, media, reply_to, status, request, headers, created_at"
+const (
+	messageColumns  = "seq, id, device_id, chat, sender, sender_name, direction, type, body, media, reply_to, status, request, headers, created_at"
+	mMessageColumns = "m.seq, m.id, m.device_id, m.chat, m.sender, m.sender_name, m.direction, m.type, m.body, m.media, m.reply_to, m.status, m.request, m.headers, m.created_at"
+)
 
 func scanMessage(row scanner) (Message, error) {
 	var m Message
@@ -74,7 +80,7 @@ func scanMessage(row scanner) (Message, error) {
 func scanMessageInto(row scanner, m *Message, more ...any) error {
 	var media, request, headers string
 	var createdAt int64
-	dest := []any{&m.Seq, &m.ID, &m.DeviceID, &m.Chat, &m.Direction, &m.Type, &m.Body, &media, &m.ReplyTo, &m.Status, &request, &headers, &createdAt}
+	dest := []any{&m.Seq, &m.ID, &m.DeviceID, &m.Chat, &m.Sender, &m.SenderName, &m.Direction, &m.Type, &m.Body, &media, &m.ReplyTo, &m.Status, &request, &headers, &createdAt}
 	if err := row.Scan(append(dest, more...)...); err != nil {
 		return err
 	}
@@ -116,9 +122,9 @@ func (s *Store) AddMessage(ctx context.Context, message Message, sender, key str
 		}
 
 		id = message.ID
-		_, err := tx.ExecContext(ctx, `INSERT INTO messages (id, device_id, chat, direction, type, body, media, reply_to, status, seen, request, headers, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			message.ID, message.DeviceID, message.Chat, message.Direction, message.Type, message.Body, string(media), message.ReplyTo, message.Status,
+		_, err := tx.ExecContext(ctx, `INSERT INTO messages (id, device_id, chat, sender, sender_name, direction, type, body, media, reply_to, status, seen, request, headers, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			message.ID, message.DeviceID, message.Chat, message.Sender, message.SenderName, message.Direction, message.Type, message.Body, string(media), message.ReplyTo, message.Status,
 			message.Direction == DirectionIn, orNull(message.Request), orNull(message.Headers), millis(now))
 		if err != nil || s.maxMessages <= 0 {
 			return err
@@ -170,20 +176,24 @@ func (s *Store) Chats(ctx context.Context, deviceID, search string) ([]Chat, err
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+messageColumns+`,
+		SELECT `+mMessageColumns+`,
+			coalesce(g.name, ''),
 			(SELECT count(*) FROM messages c WHERE c.device_id = m.device_id AND c.chat = m.chat),
 			(SELECT count(*) FROM messages c WHERE c.device_id = m.device_id AND c.chat = m.chat AND c.seen = 0)
 		FROM messages m
-		WHERE seq IN (
-			SELECT max(seq) FROM messages
-			WHERE (?1 = '' OR device_id = ?1) AND (?2 = '%%' OR body LIKE ?2 ESCAPE '\' OR instr(chat, ?3) > 0)
-			GROUP BY device_id, chat
+		LEFT JOIN groups g ON g.device_id = m.device_id AND g.jid = m.chat
+		WHERE m.seq IN (
+			SELECT max(ms.seq) FROM messages ms
+			LEFT JOIN groups gs ON gs.device_id = ms.device_id AND gs.jid = ms.chat
+			WHERE (?1 = '' OR ms.device_id = ?1)
+				AND (?2 = '%%' OR ms.body LIKE ?2 ESCAPE '\' OR instr(ms.chat, ?3) > 0 OR coalesce(gs.name, '') LIKE ?2 ESCAPE '\')
+			GROUP BY ms.device_id, ms.chat
 		)
-		ORDER BY seq DESC`, deviceID, like, digits)
+		ORDER BY m.seq DESC`, deviceID, like, digits)
 
 	return collect(rows, err, func(row scanner) (Chat, error) {
 		var c Chat
-		err := scanMessageInto(row, &c.Last, &c.Count, &c.Unseen)
+		err := scanMessageInto(row, &c.Last, &c.Name, &c.Count, &c.Unseen)
 		c.DeviceID, c.Chat = c.Last.DeviceID, c.Last.Chat
 
 		return c, err

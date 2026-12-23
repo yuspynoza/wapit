@@ -1,4 +1,4 @@
-export type Topic = 'devices' | 'messages' | 'faults' | 'requests' | 'deliveries';
+export type Topic = 'devices' | 'groups' | 'messages' | 'faults' | 'requests' | 'deliveries';
 
 export interface Device {
   id: string;
@@ -6,6 +6,28 @@ export interface Device {
   webhook_url: string;
   suggested_phone: string;
   created_at: string;
+}
+
+export interface GroupParticipant {
+  jid: string;
+  display_name: string;
+  is_admin: boolean;
+  is_super_admin: boolean;
+  created_at: string;
+}
+
+export interface Group {
+  device_id: string;
+  jid: string;
+  name: string;
+  name_set_at: string;
+  topic: string;
+  topic_set_at: string;
+  owner_jid: string;
+  invite_code: string;
+  invite_link: string;
+  created_at: string;
+  participants: GroupParticipant[];
 }
 
 export interface Media {
@@ -23,6 +45,8 @@ export interface Message {
   id: string;
   device_id: string;
   chat: string;
+  sender: string;
+  sender_name: string;
   direction: 'in' | 'out';
   type: 'text' | 'image' | 'document' | 'video' | 'audio' | 'sticker' | 'link' | 'location' | 'contact';
   body: string;
@@ -37,6 +61,7 @@ export interface Message {
 export interface Chat {
   device_id: string;
   chat: string;
+  name?: string;
   count: number;
   unseen: number;
   last: Message;

@@ -33,24 +33,32 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /wapit/api/events", s.events)
 
 	for pattern, handler := range map[string]func(*http.Request) (any, error){
-		"GET /wapit/api/devices":                 s.devices,
-		"POST /wapit/api/devices/{id}/pair":      s.pair,
-		"POST /wapit/api/devices/{id}/logout":    s.logout,
-		"DELETE /wapit/api/devices/{id}":         s.deleteDevice,
-		"GET /wapit/api/chats":                   s.chats,
-		"POST /wapit/api/chats/seen":             s.seen,
-		"GET /wapit/api/messages":                s.messages,
-		"POST /wapit/api/messages":               s.receive,
-		"DELETE /wapit/api/messages":             s.clear,
-		"POST /wapit/api/messages/{id}/receipt":  s.receipt,
-		"GET /wapit/api/faults":                  s.faults,
-		"POST /wapit/api/faults":                 s.addFault,
-		"DELETE /wapit/api/faults/{id}":          s.deleteFault,
-		"GET /wapit/api/requests":                s.requests,
-		"DELETE /wapit/api/requests":             s.clearRequests,
-		"GET /wapit/api/deliveries":              s.deliveries,
-		"DELETE /wapit/api/deliveries":           s.clearDeliveries,
-		"POST /wapit/api/deliveries/{id}/resend": s.resend,
+		"GET /wapit/api/devices":                                         s.devices,
+		"POST /wapit/api/devices/{id}/pair":                              s.pair,
+		"POST /wapit/api/devices/{id}/logout":                            s.logout,
+		"DELETE /wapit/api/devices/{id}":                                 s.deleteDevice,
+		"GET /wapit/api/groups":                                          s.groups,
+		"POST /wapit/api/groups":                                         s.createGroup,
+		"PATCH /wapit/api/groups/{device}/{jid}":                         s.updateGroup,
+		"DELETE /wapit/api/groups/{device}/{jid}":                        s.deleteGroup,
+		"POST /wapit/api/groups/{device}/{jid}/invite-link":              s.resetGroupInviteLink,
+		"POST /wapit/api/groups/{device}/{jid}/participants":             s.addGroupParticipant,
+		"PATCH /wapit/api/groups/{device}/{jid}/participants/{member}":   s.updateGroupParticipant,
+		"DELETE /wapit/api/groups/{device}/{jid}/participants/{member}":  s.removeGroupParticipant,
+		"GET /wapit/api/chats":                                           s.chats,
+		"POST /wapit/api/chats/seen":                                     s.seen,
+		"GET /wapit/api/messages":                                        s.messages,
+		"POST /wapit/api/messages":                                       s.receive,
+		"DELETE /wapit/api/messages":                                     s.clear,
+		"POST /wapit/api/messages/{id}/receipt":                          s.receipt,
+		"GET /wapit/api/faults":                                          s.faults,
+		"POST /wapit/api/faults":                                         s.addFault,
+		"DELETE /wapit/api/faults/{id}":                                  s.deleteFault,
+		"GET /wapit/api/requests":                                        s.requests,
+		"DELETE /wapit/api/requests":                                     s.clearRequests,
+		"GET /wapit/api/deliveries":                                      s.deliveries,
+		"DELETE /wapit/api/deliveries":                                   s.clearDeliveries,
+		"POST /wapit/api/deliveries/{id}/resend":                         s.resend,
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { respond(w, r, handler) })
 	}
@@ -230,15 +238,36 @@ func (s *Server) receive(r *http.Request) (any, error) {
 	if !device.Paired() {
 		return nil, simulator.ErrNotPaired
 	}
-	chat := r.FormValue("chat")
+	chat := strings.TrimSpace(r.FormValue("chat"))
 	if !strings.Contains(chat, "@") {
 		if chat, err = simulator.CleanPhone(chat); err != nil {
 			return nil, err
 		}
 		chat += "@s.whatsapp.net"
 	}
+
+	name := strings.TrimSpace(r.FormValue("name"))
+	sender := ""
+	if strings.HasSuffix(chat, "@g.us") {
+		rawSender := strings.TrimSpace(r.FormValue("sender"))
+		if rawSender == "" {
+			return nil, problem("Pilih atau isi nomor pengirim di grup.")
+		}
+		rawSender, _, _ = strings.Cut(rawSender, "@")
+		phone, err := simulator.CleanPhone(rawSender)
+		if err != nil {
+			return nil, err
+		}
+		sender = phone + "@s.whatsapp.net"
+		if name == "" {
+			if member, err := s.store.GroupParticipant(r.Context(), device.ID, chat, sender); err == nil && member.DisplayName != "" {
+				name = member.DisplayName
+			}
+		}
+	}
+
 	in := simulator.Incoming{
-		Device: device, Chat: chat, Name: strings.TrimSpace(r.FormValue("name")),
+		Device: device, Chat: chat, Sender: sender, Name: name,
 		Body: strings.TrimSpace(r.FormValue("body")), Type: "text", ReplyTo: r.FormValue("reply_to"),
 	}
 

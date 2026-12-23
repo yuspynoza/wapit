@@ -69,6 +69,19 @@ func (s *Server) Register(mux *http.ServeMux) {
 		"POST /send/link":              s.send(linkMessage),
 		"POST /send/location":          s.send(locationMessage),
 		"POST /send/contact":           s.send(contactMessage),
+		"GET /user/my/groups":          s.myGroups,
+		"POST /group":                  s.createGroup,
+		"GET /group/info":              s.groupInfo,
+		"GET /group/participants":      s.groupParticipants,
+		"POST /group/participants":     s.manageParticipants("add", "join", "Success add participants"),
+		"POST /group/participants/remove":  s.manageParticipants("remove", "leave", "Success delete participants"),
+		"POST /group/participants/promote": s.manageParticipants("promote", "promote", "Success promote participants"),
+		"POST /group/participants/demote":  s.manageParticipants("demote", "demote", "Success demote participants"),
+		"POST /group/name":             s.setGroupName,
+		"POST /group/topic":            s.setGroupTopic,
+		"POST /group/leave":            s.leaveGroup,
+		"GET /group/invite-link":       s.groupInviteLink,
+		"POST /group/join-with-link":   s.joinGroupWithLink,
 	} {
 		mux.Handle(pattern, s.handle(handler))
 	}

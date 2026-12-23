@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { id } from '@nuxt/ui/locale';
-import { api, faultLabels, type Chat, type Device, type Fault } from './api';
+import { api, faultLabels, type Chat, type Device, type Fault, type Group } from './api';
 import { useAction } from './actions';
 import { connected, useLive } from './live';
 import ChatsView from './views/ChatsView.vue';
 import DevicesView from './views/DevicesView.vue';
 import FaultsView from './views/FaultsView.vue';
+import GroupsView from './views/GroupsView.vue';
 import RequestsView from './views/RequestsView.vue';
 import WebhooksView from './views/WebhooksView.vue';
 
 const views = [
   { key: 'pesan', label: 'Pesan', icon: 'i-lucide-messages-square', component: ChatsView },
+  { key: 'grup', label: 'Grup', icon: 'i-lucide-users', component: GroupsView },
   { key: 'device', label: 'Device', icon: 'i-lucide-smartphone', component: DevicesView },
   { key: 'error', label: 'Error', icon: 'i-lucide-bug', component: FaultsView },
   { key: 'webhook', label: 'Webhook', icon: 'i-lucide-webhook', component: WebhooksView },
@@ -22,10 +24,18 @@ useEventListener(window, 'hashchange', () => (hash.value = location.hash.slice(1
 const view = computed(() => views.find((item) => item.key === hash.value) ?? views[0]!);
 
 const { data: devices, error } = useLive<Device[]>(['devices'], () => api('GET', '/devices'));
-const { data: chats } = useLive<Chat[]>(['messages'], () => api('GET', '/chats'));
+const { data: groups } = useLive<Group[]>(['groups'], () => api('GET', '/groups'));
+const { data: chats } = useLive<Chat[]>(['messages', 'groups'], () => api('GET', '/chats'));
 const { data: faults } = useLive<Fault[]>(['faults'], () => api('GET', '/faults'));
 const unseen = computed(() => chats.value?.reduce((sum, chat) => sum + chat.unseen, 0) ?? 0);
 useTitle(computed(() => (unseen.value ? `(${unseen.value}) Wapit` : 'Wapit')));
+
+const initialChat = ref<{ device_id: string; chat: string }>();
+function openChat(target: { device_id: string; chat: string }) {
+  initialChat.value = target;
+  location.hash = '#pesan';
+  hash.value = 'pesan';
+}
 
 const badges = computed<Record<string, number>>(() => ({
   pesan: unseen.value,
@@ -80,7 +90,7 @@ const stopFaults = () => run(() => Promise.all(faults.value!.map((fault) => api(
           :ui="{ title: 'text-highlighted', description: 'text-default' }"
         />
         <main class="min-h-0 flex-1">
-          <component :is="view.component" :devices="devices" />
+          <component :is="view.component" :devices="devices" :groups="groups" :initial-chat="initialChat" @open-chat="openChat" />
         </main>
       </div>
     </div>

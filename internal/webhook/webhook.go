@@ -28,11 +28,12 @@ import (
 )
 
 const (
-	EventMessage         = "message"
-	EventMessageAck      = "message.ack"
-	EventDevicePaired    = "device.paired"
-	EventDeviceConnected = "device.connected"
-	EventDeviceLoggedOut = "device.logged_out"
+	EventMessage           = "message"
+	EventMessageAck        = "message.ack"
+	EventDevicePaired      = "device.paired"
+	EventDeviceConnected   = "device.connected"
+	EventDeviceLoggedOut   = "device.logged_out"
+	EventGroupParticipants = "group.participants"
 )
 
 var ErrPending = errors.New("the delivery is still running")

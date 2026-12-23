@@ -28,6 +28,7 @@ type Topic string
 
 const (
 	TopicDevices    Topic = "devices"
+	TopicGroups     Topic = "groups"
 	TopicMessages   Topic = "messages"
 	TopicFaults     Topic = "faults"
 	TopicRequests   Topic = "requests"
@@ -78,8 +79,52 @@ func Open(opts Options) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("prepare database %s: %w", path, err)
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate database %s: %w", path, err)
+	}
 
 	return &Store{db: db, mediaDir: mediaDir, maxMessages: opts.MaxMessages, subscribers: map[*Subscription]struct{}{}}, nil
+}
+
+// migrate adds columns introduced after the first release so existing databases upgrade in place.
+func migrate(db *sql.DB) error {
+	rows, err := db.Query("PRAGMA table_info(messages)")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	columns := map[string]bool{}
+	for rows.Next() {
+		var cid int
+		var name, kind string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &kind, &notNull, &dflt, &pk); err != nil {
+			return err
+		}
+		columns[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, col := range []struct {
+		name string
+		ddl  string
+	}{
+		{"sender", "ALTER TABLE messages ADD COLUMN sender TEXT NOT NULL DEFAULT ''"},
+		{"sender_name", "ALTER TABLE messages ADD COLUMN sender_name TEXT NOT NULL DEFAULT ''"},
+	} {
+		if !columns[col.name] {
+			if _, err := db.Exec(col.ddl); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 func (s *Store) Close() error {

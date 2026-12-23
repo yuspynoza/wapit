@@ -23,6 +23,10 @@ export function formatWhen(value: string) {
   return date.toDateString() === new Date().toDateString() ? time.format(date) : shortDay.format(date);
 }
 
+export function isGroupJID(jid: string) {
+  return jid.endsWith('@g.us');
+}
+
 /** Turns "6281234567890@s.whatsapp.net" into "+62 812-3456-7890". Other kinds of chats keep their id. */
 export function formatChat(jid: string) {
   const [number = '', server] = jid.split('@');
@@ -30,6 +34,25 @@ export function formatChat(jid: string) {
   const local = /^62(\d{3})(\d{3,4})(\d+)$/.exec(number);
 
   return local ? `+62 ${local[1]}-${local[2]}-${local[3]}` : `+${number}`;
+}
+
+const senderPalette = [
+  'text-emerald-600 dark:text-emerald-400',
+  'text-sky-600 dark:text-sky-400',
+  'text-amber-600 dark:text-amber-400',
+  'text-rose-600 dark:text-rose-400',
+  'text-violet-600 dark:text-violet-400',
+  'text-teal-600 dark:text-teal-400',
+  'text-orange-600 dark:text-orange-400',
+  'text-indigo-600 dark:text-indigo-400',
+];
+
+/** Deterministic color per sender JID, similar to WhatsApp Web group bubbles. */
+export function senderColor(jid: string) {
+  let hash = 0;
+  for (let i = 0; i < jid.length; i++) hash = (hash * 31 + jid.charCodeAt(i)) >>> 0;
+
+  return senderPalette[hash % senderPalette.length]!;
 }
 
 export function formatSize(bytes = 0) {

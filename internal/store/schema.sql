@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS messages (
   id TEXT NOT NULL UNIQUE,
   device_id TEXT NOT NULL,
   chat TEXT NOT NULL,
+  sender TEXT NOT NULL DEFAULT '',
+  sender_name TEXT NOT NULL DEFAULT '',
   direction TEXT NOT NULL,
   type TEXT NOT NULL,
   body TEXT NOT NULL,
@@ -22,6 +24,31 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_chat ON messages (device_id, chat, seq);
+
+CREATE TABLE IF NOT EXISTS groups (
+  device_id TEXT NOT NULL,
+  jid TEXT NOT NULL,
+  name TEXT NOT NULL,
+  name_set_at INTEGER NOT NULL,
+  topic TEXT NOT NULL DEFAULT '',
+  topic_set_at INTEGER NOT NULL DEFAULT 0,
+  owner_jid TEXT NOT NULL DEFAULT '',
+  invite_code TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (device_id, jid)
+);
+
+CREATE TABLE IF NOT EXISTS group_participants (
+  device_id TEXT NOT NULL,
+  group_jid TEXT NOT NULL,
+  jid TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  is_super_admin INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (device_id, group_jid, jid),
+  FOREIGN KEY (device_id, group_jid) REFERENCES groups (device_id, jid) ON DELETE CASCADE
+);
 
 -- Kept apart from messages so that a retry is still recognized after its message was pruned.
 CREATE TABLE IF NOT EXISTS idempotency_keys (

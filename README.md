@@ -89,9 +89,10 @@ Semua lewat environment variable. Nama yang sama dengan goWA punya arti yang sam
 | Bagian | Endpoint |
 |---|---|
 | Device | `/devices`, `/devices/{id}`, dan `login`, `logout`, `reconnect`, `status`, `webhook` di bawahnya |
+| Grup | `/user/my/groups`, `/group`, `/group/info`, `/group/participants` (`remove`, `promote`, `demote`), `/group/name`, `/group/topic`, `/group/leave`, `/group/invite-link`, `/group/join-with-link` |
 | Kirim | `/send/message`, `image`, `file`, `video`, `audio`, `sticker`, `link`, `location`, `contact` |
 | Lainnya | `/health`, `/app/info`, `/statics/...` |
-| Webhook | `message`, `message.ack`, `device.paired`, `device.connected`, `device.logged_out` |
+| Webhook | `message`, `message.ack`, `device.paired`, `device.connected`, `device.logged_out`, `group.participants` |
 
 Endpoint goWA lain dan pesan terjadwal menjawab `501 NOT_SUPPORTED_BY_WAPIT`, dan tercatat di halaman **Request**.
 

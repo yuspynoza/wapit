@@ -3,6 +3,7 @@
 package simulator
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -164,6 +165,8 @@ func (s *Simulator) Acknowledge(ctx context.Context, messageID, status string) e
 type Incoming struct {
 	Device store.Device
 	Chat   string
+	// Sender is the participant's JID in a group chat; when empty it defaults to Chat.
+	Sender string
 	Name   string
 	Body   string
 	Type   string
@@ -172,7 +175,7 @@ type Incoming struct {
 	ReplyTo string
 }
 
-// Receive makes the customer write to the device.
+// Receive makes the customer or group member write to the device.
 func (s *Simulator) Receive(ctx context.Context, in Incoming) error {
 	if !in.Device.Paired() {
 		return ErrNotPaired
@@ -185,9 +188,10 @@ func (s *Simulator) Receive(ctx context.Context, in Incoming) error {
 		}
 	}
 
+	sender := cmp.Or(in.Sender, in.Chat)
 	message := store.Message{
-		ID: NewMessageID(), DeviceID: in.Device.ID, Chat: in.Chat, Direction: store.DirectionIn,
-		Type: in.Type, Body: in.Body, Media: in.Media, ReplyTo: in.ReplyTo, Status: store.StatusRead,
+		ID: NewMessageID(), DeviceID: in.Device.ID, Chat: in.Chat, Sender: sender, SenderName: in.Name,
+		Direction: store.DirectionIn, Type: in.Type, Body: in.Body, Media: in.Media, ReplyTo: in.ReplyTo, Status: store.StatusRead,
 	}
 	if _, _, err := s.store.AddMessage(ctx, message, "", ""); err != nil {
 		return err
@@ -195,10 +199,10 @@ func (s *Simulator) Receive(ctx context.Context, in Incoming) error {
 
 	name := in.Name
 	if name == "" {
-		name = user(in.Chat)
+		name = user(sender)
 	}
 	payload := map[string]any{
-		"id": message.ID, "chat_id": in.Chat, "from": in.Chat, "sender_display_name": name, "from_name": name,
+		"id": message.ID, "chat_id": in.Chat, "from": sender, "sender_display_name": name, "from_name": name,
 		"timestamp": time.Now().UTC().Format(time.RFC3339), "is_from_me": false,
 	}
 	if in.Body != "" {
@@ -214,11 +218,24 @@ func (s *Simulator) Receive(ctx context.Context, in Incoming) error {
 	if in.ReplyTo != "" {
 		payload["replied_to_id"], payload["quoted_body"], payload["replied_to_sender"] = quoted.ID, quoted.Body, in.Device.JID()
 		if quoted.Direction == store.DirectionIn {
-			payload["replied_to_sender"] = quoted.Chat
+			payload["replied_to_sender"] = cmp.Or(quoted.Sender, quoted.Chat)
 		}
 	}
 
 	return s.webhooks.Send(ctx, in.Device, webhook.EventMessage, payload)
+}
+
+// GroupParticipants sends a group.participants webhook (join, leave, promote, or demote) matching GoWA v10.7.0.
+func (s *Simulator) GroupParticipants(ctx context.Context, device store.Device, groupJID, action string, jids []string) error {
+	if !device.Paired() || len(jids) == 0 {
+		return nil
+	}
+
+	return s.webhooks.Send(ctx, device, webhook.EventGroupParticipants, map[string]any{
+		"chat_id": groupJID,
+		"type":    action,
+		"jids":    jids,
+	})
 }
 
 // NewMessageID looks like the ids that WhatsApp Web makes.
@@ -227,6 +244,39 @@ func NewMessageID() string {
 	_, _ = rand.Read(id[:])
 
 	return fmt.Sprintf("3EB0%X", id)
+}
+
+// NewGroupJID looks like the @g.us ids that WhatsApp makes.
+func NewGroupJID() string {
+	var raw [12]byte
+	_, _ = rand.Read(raw[:])
+	var digits [12]byte
+	for i, b := range raw {
+		digits[i] = '0' + b%10
+	}
+
+	return "120363" + string(digits[:]) + "@g.us"
+}
+
+const inviteAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+// NewInviteCode generates a 22-character code like WhatsApp's chat.whatsapp.com invite links.
+func NewInviteCode() string {
+	var raw [22]byte
+	_, _ = rand.Read(raw[:])
+	for i, b := range raw {
+		raw[i] = inviteAlphabet[int(b)%len(inviteAlphabet)]
+	}
+
+	return string(raw[:])
+}
+
+func InviteLink(code string) string {
+	if code == "" {
+		return ""
+	}
+
+	return "https://chat.whatsapp.com/" + code
 }
 
 func DefaultPhone(deviceID string) string {

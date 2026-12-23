@@ -118,6 +118,9 @@ func (s *Store) DeleteDevice(ctx context.Context, id string) error {
 		if files, err = deleteMessages(ctx, tx, "device_id = ?", id); err != nil {
 			return err
 		}
+		if _, err = tx.ExecContext(ctx, "DELETE FROM groups WHERE device_id = ?", id); err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, "DELETE FROM faults WHERE device_id = ?", id)
 
 		return err
@@ -126,7 +129,7 @@ func (s *Store) DeleteDevice(ctx context.Context, id string) error {
 		return err
 	}
 	s.removeMedia(files)
-	s.notify(TopicDevices, TopicMessages, TopicFaults)
+	s.notify(TopicDevices, TopicGroups, TopicMessages, TopicFaults)
 
 	return nil
 }

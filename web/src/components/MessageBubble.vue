@@ -2,10 +2,10 @@
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { useAction } from '../actions';
 import { api, type Message, type Receipt } from '../api';
-import { formatSize, formatTime, summarize } from '../format';
+import { formatChat, formatSize, formatTime, senderColor, summarize } from '../format';
 import WhatsappText from './WhatsappText';
 
-const props = defineProps<{ message: Message; quoted?: Message }>();
+const props = defineProps<{ message: Message; quoted?: Message; isGroup?: boolean }>();
 const emit = defineEmits<{ detail: []; reply: [] }>();
 
 const outgoing = computed(() => props.message.direction === 'out');
@@ -29,10 +29,20 @@ const items = computed<DropdownMenuItem[][]>(() => [
       ]
     : [],
   [
-    { label: 'Balas sebagai pelanggan', icon: 'i-lucide-reply', onSelect: () => emit('reply') },
+    { label: props.isGroup ? 'Balas sebagai anggota' : 'Balas sebagai pelanggan', icon: 'i-lucide-reply', onSelect: () => emit('reply') },
     { label: 'Lihat detail', icon: 'i-lucide-braces', onSelect: () => emit('detail') },
   ],
 ]);
+
+const quotedText = computed(() => {
+  if (!props.quoted) return 'Pesan yang dikutip tidak ada di Wapit';
+  const summary = summarize(props.quoted);
+  if (props.isGroup && props.quoted.direction === 'in' && props.quoted.sender) {
+    return `${props.quoted.sender_name || formatChat(props.quoted.sender)}: ${summary}`;
+  }
+
+  return summary;
+});
 </script>
 
 <template>
@@ -41,8 +51,12 @@ const items = computed<DropdownMenuItem[][]>(() => [
       class="max-w-[85%] min-w-24 rounded-xl px-3 py-2 text-sm shadow-xs sm:max-w-[70%]"
       :class="outgoing ? 'rounded-tr-sm bg-primary/15' : 'rounded-tl-sm bg-default'"
     >
+      <p v-if="!outgoing && isGroup && message.sender" class="mb-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs">
+        <span class="font-semibold" :class="senderColor(message.sender)">{{ message.sender_name || formatChat(message.sender) }}</span>
+        <span v-if="message.sender_name" class="text-muted">{{ formatChat(message.sender) }}</span>
+      </p>
       <p v-if="message.reply_to" class="mb-1 truncate rounded-md border-l-4 border-primary bg-elevated/60 px-2 py-1 text-xs text-muted">
-        {{ quoted ? summarize(quoted) : 'Pesan yang dikutip tidak ada di Wapit' }}
+        {{ quotedText }}
       </p>
       <template v-if="media && source">
         <a v-if="message.type === 'image' || message.type === 'sticker'" :href="source" target="_blank" rel="noopener noreferrer">
