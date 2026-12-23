@@ -19,7 +19,11 @@ export function useAction() {
 }
 
 export function useConfirm() {
-  const modal = useOverlay().create(ConfirmModal, { destroyOnClose: true });
+  const overlay = useOverlay();
 
-  return async (props: { title: string; description: string; action: string }) => Boolean(await modal.open(props).result);
+  return async (props: { title: string; description: string; action: string }) => {
+    const modal = overlay.create(ConfirmModal, { destroyOnClose: true, props });
+
+    return Boolean(await modal.open().result);
+  };
 }
